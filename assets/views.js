@@ -248,7 +248,7 @@ export function showWelcome() {
     h('p', { class: 'lede' }, PURPOSE),
     guideDetails(GUIDE_TITLE, data.common_instructions),
     table,
-    h('p', { class: 'consent' }, 'Your name and email are stored so we can credit and contact you; nothing else about you is collected.'),
+    h('p', { class: 'consent' }, 'Taking part is voluntary, and you can stop at any time. Your name and email are stored so we can credit and contact you. With each answer the page stores when it was saved and how long its screen was open, and at sign-up the type of browser. Nothing else about you is collected.'),
     current && current.code ? continuePanel(current) : [startPanel(), resumePanel()]));
 }
 
