@@ -1,5 +1,5 @@
 // Screens and flow: welcome, sheet intro, trial (and, when switched on, statements), pause and finish.
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 import * as store from './storage.js';
 import * as sync from './sync.js';
 import * as api from './api.js';
@@ -20,6 +20,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PURPOSE = 'We built an evidence base automatically from the abstracts of randomized trials: for each abstract, a program writes down every result it states between two groups. '
   + 'We need clinicians to judge whether these findings are read correctly, whether they are worth having, and whether anything is missing. '
   + 'You will see one trial at a time: the abstract, and the findings read from it, laid out as population, intervention, comparator and outcome. '
+  + 'Every answer is saved as you go, so you can stop at any point and continue later on this or another device.';
+// The welcome text of a site whose sheets hold further findings of trials the rater has seen (findings only).
+const PURPOSE_MORE = 'You have rated findings from these trials before. This page shows further findings read from the same abstracts, laid out the same way: population, intervention, comparator and outcome. '
+  + 'For each one, please judge whether it is read correctly and whether it is worth having. '
   + 'Every answer is saved as you go, so you can stop at any point and continue later on this or another device.';
 const DOT = {
   saved: ['Saved', 'All answers are saved on the server.'],
@@ -234,20 +238,25 @@ export function showWelcome() {
   const sheets = data.sheets;
   const totalMin = sheets.reduce((n, s) => n + minutesFor(s), 0);
   const size = (s) => `${s.items.length} trials, ${partsIn(s)} ${partWord(s)}`;
-  const table = h('table', { class: 'sheet-table' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Sheet'), h('th', {}, 'What you judge'), h('th', { class: 'num' }, 'How many'), h('th', { class: 'num' }, 'Time'))),
-    h('tbody', {}, sheets.map((s, i) => h('tr', {},
-      h('td', {}, `${i + 1}. ${s.title}`), h('td', {}, s.short),
-      h('td', { class: 'num' }, size(s)), h('td', { class: 'num' }, formatMinutes(minutesFor(s)))))),
-    h('tfoot', {}, h('tr', {},
-      h('td', {}, 'In all'), h('td', {}, 'over as many sittings as you like'),
-      h('td', { class: 'num' }, ''), h('td', { class: 'num' }, formatTotal(totalMin)))));
+  // One sheet: one line says how much there is. Several sheets: a small table.
+  const howMuch = sheets.length === 1
+    ? h('p', { class: 'at-a-glance' }, `${capitalize(size(sheets[0]))}. `,
+      h('span', {}, `${capitalize(formatMinutes(totalMin))}, in as many sittings as you like.`))
+    : h('table', { class: 'sheet-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Sheet'), h('th', {}, 'What you judge'), h('th', { class: 'num' }, 'How many'), h('th', { class: 'num' }, 'Time'))),
+      h('tbody', {}, sheets.map((s, i) => h('tr', {},
+        h('td', {}, `${i + 1}. ${s.title}`), h('td', {}, s.short),
+        h('td', { class: 'num' }, size(s)), h('td', { class: 'num' }, formatMinutes(minutesFor(s)))))),
+      h('tfoot', {}, h('tr', {},
+        h('td', {}, 'In all'), h('td', {}, 'over as many sittings as you like'),
+        h('td', { class: 'num' }, ''), h('td', { class: 'num' }, formatTotal(totalMin)))));
+  const purpose = sheets.every((s) => s.findings_only === true) ? PURPOSE_MORE : PURPOSE;
   const current = store.getCurrent();
   $('main').replaceChildren(h('section', { class: 'welcome' },
     h('h1', {}, 'Rating trial findings'),
-    h('p', { class: 'lede' }, PURPOSE),
+    h('p', { class: 'lede' }, purpose),
+    howMuch,
     guideDetails(GUIDE_TITLE, data.common_instructions),
-    table,
     h('p', { class: 'consent' }, 'Taking part is voluntary, and you can stop at any time. Your name and email are stored so we can credit and contact you. With each answer the page stores when it was saved and how long its screen was open, and at sign-up the type of browser. Nothing else about you is collected.'),
     current && current.code ? continuePanel(current) : [startPanel(), resumePanel()]));
 }
@@ -432,10 +441,12 @@ function showIntro(s, { note = '' } = {}) {
       h('button', { type: 'button', class: 'btn', onclick: () => showItem(s, 0) }, 'Review from trial 1')]
     : [h('button', { type: 'button', class: 'btn btn-primary', onclick: () => showItem(s, first) }, first > 0 ? `Continue at trial ${first + 1}` : 'Begin')];
   $('main').replaceChildren(h('section', { class: 'intro' },
-    note ? h('p', { class: 'note-done' }, note, s > 0 && first >= 0 ? ' This is a good place to stop: everything so far is saved, and you can do the next part another day.' : '') : null,
-    session.sheets.length > 1 ? h('p', { class: 'eyebrow' }, `Sheet ${s + 1} of ${session.sheets.length}`) : null,
+    note ? h('p', { class: 'note-done' }, icon('check'),
+      h('span', {}, note, s > 0 && first >= 0 ? ' This is a good place to stop: everything so far is saved, and you can do the next part another day.' : '')) : null,
+    session.sheets.length > 1 ? h('p', { class: 'sheet-no' }, `Sheet ${s + 1} of ${session.sheets.length}`) : null,
     h('h1', {}, sheet.title),
-    h('p', { class: 'lede' }, `${capitalize(sheet.short)} · ${n} trials, ${partsIn(sheet)} ${partWord(sheet)} · ${formatMinutes(minutesFor(sheet))}`),
+    h('p', { class: 'lede' }, `${capitalize(sheet.short)}.`),
+    h('p', { class: 'at-a-glance' }, `${n} trials, ${partsIn(sheet)} ${partWord(sheet)}. `, h('span', {}, `${capitalize(formatMinutes(minutesFor(sheet)))}.`)),
     h('div', { class: 'md instructions', html: renderMarkdown(sheet.instructions) }),
     hasGuide(sheet) ? guideDetails(GUIDE_TITLE, data.common_instructions) : null,
     codeLine(),
@@ -479,20 +490,29 @@ function buildItemScreen(s) {
   const back = h('button', { type: 'button', class: 'btn', onclick: goBack }, 'Back');
   const next = h('button', { type: 'button', class: 'btn btn-primary', onclick: goNext }, 'Next trial');
   const hint = h('button', { type: 'button', class: 'nav-hint', onclick: showNeed });
+  // The keyboard, as [keys, what they do] pairs (or one plain sentence).
+  const keys = Array.isArray(ui.keys)
+    ? h('p', { class: 'keys' }, h('span', { class: 'sr-only' }, 'Keyboard: '),
+      ui.keys.map(([ks, what]) => h('span', {}, ks.map((k) => h('kbd', {}, k)), h('i', {}, what))))
+    : h('p', { class: 'keys' }, ui.keys);
   const root = h('section', { class: `item-screen sheet-${sheet.id}` },
     host,
-    h('div', { class: 'nav' }, back, hint, next),
+    h('div', { class: 'nav' }, back, keys, hint, next),
     h('div', { class: 'below' },
-      h('p', { class: 'keys' }, ui.keys),
       h('details', { class: 'guide' }, h('summary', {}, 'Instructions'),
         h('div', { class: 'md', html: renderMarkdown(sheet.instructions) }),
         hasGuide(sheet) ? [h('h3', {}, GUIDE_TITLE), h('div', { class: 'md', html: renderMarkdown(data.common_instructions) })] : null)));
   $('main').replaceChildren(root);
   const st = {
-    s, i: -1, sheet, it: null, draft: null, ctrl: null, watch: null, root, host, back, next, hint,
+    s, i: -1, sheet, it: null, draft: null, ctrl: null, watch: null, base: 0, root, host, back, next, hint,
+    /** Keep what is filled in so far, with the time spent on it, so that a reload or a pause in the middle of a trial loses neither. */
+    keep: () => {
+      if (item !== st || !st.it) return;
+      store.saveDraft(session.code, sheet.id, st.it.id, { ...st.draft, _ms: Math.round(st.base + st.watch.ms()) });
+    },
     changed: () => {
       if (item !== st || !st.it) return;
-      store.saveDraft(session.code, sheet.id, st.it.id, st.draft);
+      st.keep();
       refreshItem();
     },
   };
@@ -519,13 +539,14 @@ function showItem(s, i) {
   const rec = session.record(sheet.id, it.id);
   const draft = store.loadDraft(session.code, sheet.id, it.id);
   st.draft = ui.fromAnswer(draft || (rec ? rec.answer : null), it);
+  st.base = draft && Number.isFinite(draft._ms) && draft._ms > 0 ? draft._ms : 0; // time spent before a reload or a pause
   st.watch = stopwatch();
   st.ctrl = ui.mount(it, st);
   st.host.replaceChildren(st.ctrl.el);
   refreshItem();
   st.back.disabled = s === 0 && i === 0;
   st.next.textContent = i + 1 < session.order[sheet.id].length ? 'Next trial' : 'Finish';
-  renderTopbar({ sheet: sheet.title, count: `trial ${i + 1} of ${session.order[sheet.id].length}`, pause: true });
+  renderTopbar({ sheet: sheet.title, count: `Trial ${i + 1} of ${session.order[sheet.id].length}`, pause: true });
   renderBanners();
   // The abstract column stays in view below the sticky header while the findings scroll.
   const header = $('topbar');
@@ -565,7 +586,7 @@ function commit() {
   store.clearDraft(session.code, sheet.id, item.it.id);
   const prev = session.record(sheet.id, item.it.id);
   if (prev && canonical(prev.answer) === canonical(answer)) return true;
-  const elapsed = Math.min(2147483647, Math.round((prev && prev.elapsed_ms ? prev.elapsed_ms : 0) + item.watch.ms()));
+  const elapsed = Math.min(2147483647, Math.round((prev && prev.elapsed_ms ? prev.elapsed_ms : 0) + item.base + item.watch.ms()));
   const rec = { answer, elapsed_ms: elapsed, client_ts: new Date().toISOString(), app_version: APP_VERSION };
   session.answers.set(session.key(sheet.id, item.it.id), rec);
   store.saveAnswer(session.code, sheet.id, item.it.id, rec);
@@ -625,7 +646,7 @@ function onKey(event) {
 
 function pauseNow() {
   if (screen.kind !== 'item' || !item) return;
-  commit();
+  if (!commit()) item.keep();
   showPause({ s: item.s, i: item.i });
 }
 

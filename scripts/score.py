@@ -185,7 +185,9 @@ def main():
     ap.add_argument('--out')
     a = ap.parse_args()
     key = json.load(open(a.key, encoding='utf-8'))
-    items = {it['id']: it for s in json.load(open(a.items, encoding='utf-8'))['sheets'] if s['id'] == 'trials' for it in s['items']}
+    sheet = next(s for s in json.load(open(a.items, encoding='utf-8'))['sheets'] if s['id'] == 'trials')
+    items = {it['id']: it for it in sheet['items']}
+    findings_only = sheet.get('findings_only') is True  # such a sheet asks about the findings alone
     fkey = {fid: {**f, 'trial': tid, 'stratum': t['stratum']} for tid, t in key['trials'].items() for fid, f in t['findings'].items()}
     all_rows = [json.loads(line) for line in open(a.ratings, encoding='utf-8') if line.strip()]
     rows = [r for r in all_rows if r.get('sheet') == 'trials' and r.get('item_id') in items and r.get('rater')]
@@ -249,31 +251,32 @@ def main():
         ok = [x for _, x in passing if x['rating'] != 'not correct']
         w = collections.Counter(x.get('worth') for x in ok)
         out += ['', f'Worth having, of the {len(ok)} passing findings not rated wrong: yes {pct(w["yes"], len(ok))}, no {pct(w["no"], len(ok))}, unsure {w["unsure"]}.', '']
-        out += ['Each box of the trial block:', '', '| Box | Shown | Marked wrong | Right |', '|---|---|---|---|']
-        for kind, name in TRIAL_PARTS:
-            n_shown = n_wrong = 0
-            for tid, r in by[k].items():
-                gl = (r.get('answer') or {}).get('glance') or {}
-                marks = set(gl.get('wrong') or []) if gl.get('rating') == 'not correct' else set()
-                for kd, key_ in shown_trial(items[tid]):
-                    if kd == kind:
-                        n_shown += 1
-                        n_wrong += key_ in marks
-            if n_shown:
-                out.append(f'| {name} | {n_shown} | {n_wrong} | {100 * (n_shown - n_wrong) / n_shown:.1f}% |')
-        gl_all = [(r.get('answer') or {}).get('glance') or {} for r in by[k].values()]
-        out += ['', f'Trials where a group was said to be missing: {sum("arm_missing" in (g_.get("wrong") or []) for g_ in gl_all)}; '
-                    f'an outcome: {sum("outcome_missing" in (g_.get("wrong") or []) for g_ in gl_all)}.', '']
-        g = collections.Counter(((r.get('answer') or {}).get('glance') or {}).get('rating') for r in by[k].values())
-        m = collections.Counter(((r.get('answer') or {}).get('missing') or {}).get('rating') for r in by[k].values())
-        n_t = len(by[k])
-        out += [f'The trial block as a whole: all correct {pct(g["correct"], n_t)}, something wrong {g["not correct"]}, unsure {g["unsure"]}.',
-                f'Anything missing: nothing {pct(m["no"], n_t)}, something {m["yes"]}, unsure {m["unsure"]}.', '']
-        missing = [(tid, ((r.get('answer') or {}).get('missing') or {}).get('text')) for tid, r in sorted(by[k].items())
-                   if ((r.get('answer') or {}).get('missing') or {}).get('rating') == 'yes']
-        if missing:
-            out += ['Results named as missing (to check by hand against the findings not shown):', '']
-            out += [f'- {tid} ({items[tid].get("not_shown") or 0} not shown): {text}' for tid, text in missing] + ['']
+        if not findings_only:
+            out += ['Each box of the trial block:', '', '| Box | Shown | Marked wrong | Right |', '|---|---|---|---|']
+            for kind, name in TRIAL_PARTS:
+                n_shown = n_wrong = 0
+                for tid, r in by[k].items():
+                    gl = (r.get('answer') or {}).get('glance') or {}
+                    marks = set(gl.get('wrong') or []) if gl.get('rating') == 'not correct' else set()
+                    for kd, key_ in shown_trial(items[tid]):
+                        if kd == kind:
+                            n_shown += 1
+                            n_wrong += key_ in marks
+                if n_shown:
+                    out.append(f'| {name} | {n_shown} | {n_wrong} | {100 * (n_shown - n_wrong) / n_shown:.1f}% |')
+            gl_all = [(r.get('answer') or {}).get('glance') or {} for r in by[k].values()]
+            out += ['', f'Trials where a group was said to be missing: {sum("arm_missing" in (g_.get("wrong") or []) for g_ in gl_all)}; '
+                        f'an outcome: {sum("outcome_missing" in (g_.get("wrong") or []) for g_ in gl_all)}.', '']
+            g = collections.Counter(((r.get('answer') or {}).get('glance') or {}).get('rating') for r in by[k].values())
+            m = collections.Counter(((r.get('answer') or {}).get('missing') or {}).get('rating') for r in by[k].values())
+            n_t = len(by[k])
+            out += [f'The trial block as a whole: all correct {pct(g["correct"], n_t)}, something wrong {g["not correct"]}, unsure {g["unsure"]}.',
+                    f'Anything missing: nothing {pct(m["no"], n_t)}, something {m["yes"]}, unsure {m["unsure"]}.', '']
+            missing = [(tid, ((r.get('answer') or {}).get('missing') or {}).get('text')) for tid, r in sorted(by[k].items())
+                       if ((r.get('answer') or {}).get('missing') or {}).get('rating') == 'yes']
+            if missing:
+                out += ['Results named as missing (to check by hand against the findings not shown):', '']
+                out += [f'- {tid} ({items[tid].get("not_shown") or 0} not shown): {text}' for tid, text in missing] + ['']
         secs = [r['elapsed_ms'] / 1000 for r in by[k].values() if r.get('elapsed_ms')]
         if secs:
             out += [f'Time on screen: {sum(secs) / 3600:.1f} hours in all, median {statistics.median(secs) / 60:.1f} minutes per trial.', '']
@@ -291,7 +294,7 @@ def main():
         line('Worth having (where both answered)', [(labels[k1][f].get('worth'), labels[k2][f].get('worth')) for f in both
                                                     if labels[k1][f].get('worth') and labels[k2][f].get('worth')])
         trials = sorted(set(by[k1]) & set(by[k2]))
-        for part, name in (('glance', 'The trial block'), ('missing', 'Anything missing')):
+        for part, name in (() if findings_only else (('glance', 'The trial block'), ('missing', 'Anything missing'))):
             line(name, [(((by[k1][t].get('answer') or {}).get(part) or {}).get('rating'), ((by[k2][t].get('answer') or {}).get(part) or {}).get('rating')) for t in trials])
         passing = [f for f in both if fkey[f]['status'] == 'COMMIT']
         n = len(passing)

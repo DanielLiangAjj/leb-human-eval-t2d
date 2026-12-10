@@ -3,17 +3,19 @@
 import { seededShuffle } from './prng.js';
 
 /** Stored with every answer; bump it whenever an answer format changes. */
-export const APP_VERSION = '2.0'; // 2.0: every extracted field is a box; answers list the boxes marked wrong; a comment is required
+export const APP_VERSION = '2.1'; // 2.0: every extracted field is a box; answers list the boxes marked wrong; a comment is required.
+// 2.1: a sheet marked findings_only saves only the "findings" part; the time on screen is kept over a reload or a pause in the middle of a trial.
 
 // 'statements' is the second sheet (short statements another program read from the same abstracts, rated blind).
 // It lives in data/statements.json and is loaded only when config.js sets STATEMENTS_SHEET = true;
 // the database already accepts it.
 export const SHEET_ORDER = ['trials', 'statements'];
-// Times per item behind the estimate on the welcome page. They are not measured: they were set on 2026-11-18 so
-// that the first site's whole task (50 trials, 245 findings, 132 statements) read about 3.5 hours; this site keeps them.
+// Times per item behind the estimate on the welcome page, set on 2026-12-10 from the time on screen that the
+// first rating page stored with its answers (the slower of the paces seen there, so that nobody plans too little time).
 // The real time on screen is stored with every answer.
-const SECONDS_PER_TRIAL = 105;   // reading the abstract and checking the trial block
-const SECONDS_PER_FINDING = 25;  // every box of a finding
+const SECONDS_PER_TRIAL = 142;      // reading the abstract and checking the trial block
+const SECONDS_PER_FINDING = 24;     // every box of a finding
+const SECONDS_PER_SEEN_TRIAL = 60;  // a sheet of findings only: reading an abstract again, no trial block
 const SECONDS_PER_STATEMENT = 9; // two short answers; the abstract has been read before
 
 export async function loadItems({ statements = false } = {}) {
@@ -30,6 +32,10 @@ export async function loadItems({ statements = false } = {}) {
     data.statements_version = more.version;
   }
   data.sheets = SHEET_ORDER.map((id) => byId.get(id)).filter(Boolean);
+  // A sheet marked findings_only asks about the findings alone; its items carry the mark for the trial screen.
+  for (const sheet of data.sheets) {
+    if (sheet.findings_only === true) for (const it of sheet.items) it.findings_only = true;
+  }
   return data;
 }
 
@@ -85,7 +91,8 @@ export function partWord(sheet) {
 
 export function minutesFor(sheet) {
   if (sheet.id === 'statements') return (partsIn(sheet) * SECONDS_PER_STATEMENT) / 60;
-  return (sheet.items.length * SECONDS_PER_TRIAL + partsIn(sheet) * SECONDS_PER_FINDING) / 60;
+  const perTrial = sheet.findings_only === true ? SECONDS_PER_SEEN_TRIAL : SECONDS_PER_TRIAL;
+  return (sheet.items.length * perTrial + partsIn(sheet) * SECONDS_PER_FINDING) / 60;
 }
 
 /** "about 25 min", "about 1 h 30 min" (rounded to 5 minutes). */

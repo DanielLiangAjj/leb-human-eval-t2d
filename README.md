@@ -15,16 +15,17 @@ on any device with the code. Answers are saved on every Next to a Supabase proje
 Live: <https://danielliangajj.github.io/leb-human-eval-t2d/> (answers go to the Supabase project shared with the other
 rating sites, in the tables `lebt2d_evaluators` and `lebt2d_ratings`).
 
-The site never shows whether a finding passed the base's checks, which check held it, or any
-confidence: the clinicians rate blind. The key that says which record each finding is stays in the
-evidence base repository (`docs/evaluation/clinician_t2d/key.json`) and must not be copied here.
+The site shows nothing about how a finding was produced or checked: the clinicians rate blind. The key
+that says which record each finding is stays in the private repository of the evidence base and must not
+be copied here.
 
 The sample of 2026-12-06 (`t2d_rating_50`): 50 trials of type 2 diabetes, 10 per period (before 2000, 2000s,
 2010s, 2020s, indexed since May 2026), drawn in a fixed hash order from the papers the base reads as randomized
-trials in this area, before any record of the area was looked at; 243 findings (at most 8 per trial; 2 trials have
-none). This site shows the trials sheet only, and the welcome page tells an evaluator about 3 hours. The times per
-item behind that figure (`assets/state.js`) are an estimate set on 2026-11-18, not a measurement; the time on screen
-of every trial is stored with its answer.
+trials in this area, before any record of the area was looked at. The page of 2026-12-10 shows 227 findings
+(at most 8 per trial; 9 trials have none). This site shows the trials sheet only, and the welcome page tells an
+evaluator about 3 h 30 min. The times per item behind that figure (`assets/state.js`) were set on 2026-12-10 from the
+time on screen that the first rating page stored with its answers; the time on screen of every trial is stored with
+its answer here too.
 
 ## Run it locally
 
@@ -33,18 +34,18 @@ cd leb-human-eval-t2d
 python3 -m http.server 8000
 ```
 
-Open <http://localhost:8000/>. With the empty values in `config.js` the site runs in **local-only
-mode**: everything works, answers stay in the browser's localStorage, a yellow banner says so, and the
-finish screen insists on downloading the answers as JSON (which `scripts/pull_ratings.py --backup` reads).
-
-To test against a real project without touching `config.js`, create `config.local.js` (git-ignored)
-next to it with the same two exports; it overrides `config.js` everywhere except on GitHub Pages:
+Open <http://localhost:8000/>. A local preview must not write test answers into the real tables. Create
+`config.local.js` (git-ignored) next to `config.js` with
 
 ```js
-export const SUPABASE_URL = 'https://<project-ref>.supabase.co';
-export const SUPABASE_ANON_KEY = '<anon public key>';
-export const STATEMENTS_SHEET = true;   // optional: show the second sheet locally
+export const LOCAL_ONLY = true;
 ```
+
+and the site runs in **local-only mode** whatever `config.js` holds: everything works, answers stay in the
+browser's localStorage, a yellow banner says so, and the finish screen insists on downloading the answers as
+JSON (which `scripts/pull_ratings.py --backup` reads). `config.local.js` is never read on GitHub Pages. To test
+against another Supabase project, give it `SUPABASE_URL` and `SUPABASE_ANON_KEY` instead (and
+`STATEMENTS_SHEET = true` to show the second sheet locally).
 
 To start over as a tester, clear the site's storage in the browser (all keys start with `lebt2d:`).
 
@@ -74,7 +75,7 @@ python3 scripts/pull_ratings.py --url https://<project-ref>.supabase.co --servic
 
 # the numbers: share read correctly (passing and held findings), what was wrong, worth, agreement
 python3 scripts/score.py --ratings results/2026-12-01/ratings.jsonl \
-    --key ../living-evidence-base/docs/evaluation/clinician_t2d/key.json --out results/2026-12-01/report.md
+    --key <path to this page's key.json in the evidence base repository> --out results/2026-12-01/report.md
 ```
 
 The service-role key is read from the file at run time and never printed or written; keep that file
@@ -84,7 +85,8 @@ pass `--evaluators-csv` and `--ratings-csv`. `results/` is git-ignored.
 ## Answer format
 
 One answer per evaluator and trial (`lebt2d_ratings.answer`, jsonb, sheet `trials`, item id `T01` to `T50`),
-with `elapsed_ms` (time on screen before Next, summed over visits), `client_ts` (browser time, ISO) and
+with `elapsed_ms` (time on screen before Next, summed over visits and kept over a reload or a pause in the
+middle of a trial), `client_ts` (browser time, ISO) and
 `app_version` (`APP_VERSION` in `assets/state.js`; bump it when the format changes). When the same trial
 is saved twice, the copy with the later `client_ts` wins.
 
@@ -127,8 +129,7 @@ reload or a pause loses nothing.
 
 ## The items
 
-`data/items.json` is written by `scripts/clinician_site.py` of the evidence base repository (run on the
-server; do not edit the file by hand). Per trial: title, journal, year, the abstract in its sections,
+`data/items.json` is written by a script of the evidence base repository (do not edit the file by hand). Per trial: title, journal, year, the abstract in its sections,
 the trial block (design and where the design came from, condition and its standard name, participants,
 their number and its source, groups with role and size, outcomes with their primary and safety flags,
 subgroups, registration number and its source), the findings in the order of the abstract (each with P, I,
@@ -190,7 +191,7 @@ assets/trial.js                        the trial screen: abstract, PICO layout, 
 assets/statements.js                   the statements screen (second sheet)
 assets/state.js, storage.js,           session and trial order, localStorage (answers, drafts, queue),
   sync.js, api.js, prng.js,            save queue with retries, Supabase RPC calls, seeded shuffle,
-  markdown.js, dom.js                  guide markdown
+  markdown.js, dom.js                  guide markdown, element builder and icons
 assets/style.css
 data/items.json                        the trials (generated)
 data/statements.json                   the statements of the second sheet (generated; loaded only when the sheet is on)

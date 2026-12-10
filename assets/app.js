@@ -17,6 +17,9 @@ async function loadConfig() {
       if (local.SUPABASE_URL) url = local.SUPABASE_URL;
       if (local.SUPABASE_ANON_KEY) key = local.SUPABASE_ANON_KEY;
       if (typeof local.STATEMENTS_SHEET === 'boolean') statements = local.STATEMENTS_SHEET;
+      // LOCAL_ONLY = true keeps a local preview away from the database whatever config.js holds:
+      // answers then stay in the browser. (Empty strings above do not do this: they leave config.js in force.)
+      if (local.LOCAL_ONLY === true) { url = ''; key = ''; }
     } catch {
       // no local override
     }

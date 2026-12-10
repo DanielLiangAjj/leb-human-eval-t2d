@@ -2,7 +2,7 @@
 // program read from it, one compact row each with two questions. Also when an answer is valid and the exact answer
 // JSON that is saved (scripts/pull_ratings.py and scripts/score.py depend on these keys).
 // The sheet is shown only when config.js sets STATEMENTS_SHEET = true.
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 
 const OK = { ok: true, need: '', unit: -1 };
 const need = (text, unit) => ({ ok: false, need: text, unit });
@@ -20,7 +20,13 @@ const asksResult = (x) => x.support !== 'no';
 const complete = (x) => Boolean(x.support) && (!asksResult(x) || Boolean(x.result)) && (x.support !== 'unsure' || filled(x.note));
 
 export const STATEMENTS_UI = {
-  keys: 'Keys: 1 2 3 supported: yes, no, unsure · Y N U a result of this trial · J K next and previous statement · Enter next trial · B back',
+  keys: [
+    [['1', '2', '3'], 'supported: yes, no, unsure'],
+    [['Y', 'N', 'U'], 'a result of this trial'],
+    [['J', 'K'], 'next, previous statement'],
+    [['Enter'], 'next trial'],
+    [['B'], 'back'],
+  ],
   empty(item) {
     return { statements: Object.fromEntries(item.statements.map((s) => [s.id, emptyStatement()])) };
   },
@@ -196,7 +202,7 @@ function mountStatements(item, st) {
         noteHint.textContent = required ? '(required)' : '(optional)';
         noteField.classList.toggle('required', required);
         const done = complete(d);
-        state.textContent = done ? '✓' : '';
+        state.replaceChildren(...(done ? [icon('check')] : []));
         el.classList.toggle('done', done);
         el.dataset.support = d.support || '';
       },
@@ -211,7 +217,7 @@ function mountStatements(item, st) {
     units.push(unit);
   });
 
-  const meta = [item.journal, item.year].filter(Boolean).join(' · ');
+  const meta = [item.journal, item.year].filter(Boolean).join(', ');
   const n = item.statements.length;
   const el = h('div', { class: 'trial statements' },
     h('header', { class: 'trial-head' }, h('h1', { class: 'trial-title' }, source.title), meta ? h('p', { class: 'trial-meta' }, meta) : null),
