@@ -139,6 +139,7 @@ details.guide[open] summary { margin-bottom: 4px; }
 .sheet-table thead th { font-size: 13.5px; color: var(--ink-2); font-weight: 600; border-bottom-color: var(--ink); }
 .sheet-table tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--ink); }
 .sheet-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; }
+.sheet-table .num + .num { padding-left: 24px; }
 .sheet-table.compact { max-width: 420px; }
 
 /* ---- controls ------------------------------------------------------------------------------ */
@@ -331,6 +332,10 @@ input:disabled { background: var(--wash); color: var(--ink-2); }
   .choices { display: flex; max-width: 100%; }
   .choice { flex: 1 1 auto; justify-content: center; white-space: normal; padding: 8px 8px; }
   .choice kbd { display: none; }
+  .sheet-table { font-size: 14.5px; }
+  .sheet-table th, .sheet-table td { padding-right: 10px; }
+  .sheet-table .num { white-space: normal; padding-right: 0; }
+  .sheet-table .num + .num { padding-left: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
